@@ -6,7 +6,10 @@ import {
     UseInterceptors,
     BadRequestException,
     Get,
-    UseGuards
+    Delete,
+    Param,
+    UseGuards,
+    ConflictException
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
@@ -14,37 +17,38 @@ import { extname } from 'path';
 import { PostulacionesService } from './postulaciones.services';
 import { CrearPostulacionDto } from './crear-postulacion.dto';
 import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 
 @Controller('postulaciones')
 export class PostulacionesController {
     constructor(private readonly postulacionesService: PostulacionesService) { }
 
-    /**
-     * OBTENER POSTULACIONES
-     * Protegido por AuthGuard. Si el token en Quasar falla, 
-     * este método devolverá 401 y el interceptor te sacará al login.
-     */
-    @UseGuards(AuthGuard)
     @Get()
-    async obtenerTodas() {
-        return await this.postulacionesService.findAll();
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('superadmin', 'admin', 'viewer')
+    async findAll() {
+        return this.postulacionesService.findAll();
     }
 
-    /**
-     * CREAR POSTULACIÓN (Pública)
-     * Generalmente este es público porque los candidatos no están logueados
-     */
+    @Delete(':id')
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles('superadmin', 'admin')
+    async remove(@Param('id') id: string) {
+        return this.postulacionesService.remove(id);
+    }
+
     @Post()
     @UseInterceptors(FileInterceptor('cv', {
         storage: diskStorage({
             destination: './uploads',
             filename: (req, file, cb) => {
-                const name = Date.now() + '-' + Math.round(Math.random() * 1e9);
-                cb(null, `${name}${extname(file.originalname)}`);
+                const randomName = Date.now() + '-' + Math.round(Math.random() * 1e9);
+                cb(null, `${randomName}${extname(file.originalname)}`);
             },
         }),
         limits: {
-            fileSize: 5 * 1024 * 1024,
+            fileSize: 5 * 1024 * 1024, // Límite de 5MB
         },
         fileFilter: (req, file, cb) => {
             if (file.mimetype !== 'application/pdf') {
@@ -55,19 +59,27 @@ export class PostulacionesController {
     }))
     async crearPostulacion(@Body() body: CrearPostulacionDto, @UploadedFile() file: Express.Multer.File) {
         if (!file) {
-            throw new BadRequestException('El archivo CV es obligatorio o el formato es incorrecto');
+            throw new BadRequestException('El archivo CV es obligatorio (PDF)');
         }
 
-        const nuevaPostulacion = {
-            ...body,
-            cvPath: file.filename
-        };
+        try {
+            const nuevaPostulacion = {
+                ...body,
+                cvPath: file.filename // Guardamos el nombre generado por Multer
+            };
 
-        const resultado = await this.postulacionesService.save(nuevaPostulacion);
+            const resultado = await this.postulacionesService.save(nuevaPostulacion);
 
-        return {
-            mensaje: '¡Postulación recibida en Orinoco Fueltech!',
-            datos: resultado,
-        };
+            return {
+                mensaje: '¡Postulación recibida en Orinoco Fueltech!',
+                datos: resultado,
+            };
+        } catch (error) {
+            // Manejo de error de correo duplicado en MongoDB (Código 11000)
+            if (error.code === 11000 || error.name === 'MongoError') {
+                throw new ConflictException('Ya existe una postulación activa con este correo electrónico.');
+            }
+            throw error;
+        }
     }
 }

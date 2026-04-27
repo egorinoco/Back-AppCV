@@ -9,25 +9,39 @@ export class Postulacion {
     @Prop({ required: true })
     name: string;
 
-    @Prop({ required: true })
+    @Prop({ required: true, unique: true }) // Añadí unique para evitar duplicados por correo
     email: string;
 
-    @Prop()
+    @Prop({ required: true })
     tel: string;
 
-    @Prop()
+    @Prop({ required: true })
+    edad: string;
+
+    @Prop({ required: true })
+    nivel_estudios: string;
+
+    // Quitamos 'required: true' para que acepte "N/A" o vacíos desde el DTO
+    @Prop({ required: false, default: 'N/A' })
+    titulo_especifico: string;
+
+    @Prop({ required: true })
     estado: string;
 
-    @Prop()
+    @Prop({ required: true })
     municipio: string;
 
-    @Prop()
+    @Prop({ required: true })
     parroquia: string;
 
-    @Prop()
+    // Cambiamos a required: false para que no explote si el DTO no lo manda (en Distrito Capital)
+    @Prop({ required: false })
+    ciudad: string;
+
+    @Prop({ required: true })
     cargo: string;
 
-    @Prop()
+    @Prop({ required: true })
     cvPath: string; // Ruta del archivo PDF
 }
 
