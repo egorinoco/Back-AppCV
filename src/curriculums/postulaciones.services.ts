@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common'; //
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Postulacion, PostulacionDocument } from './schema/postulaciones.schema';
+import * as fs from 'fs';
+import * as path from 'path'; 
 
 @Injectable()
 export class PostulacionesService {
@@ -11,11 +13,9 @@ export class PostulacionesService {
 
   async save(datos: any) {
     // 1. Verificar si ya existe una postulación con el mismo correo
-    // Esto evita duplicados antes de intentar guardar el archivo
     const existe = await this.postulacionModel.findOne({ email: datos.email });
 
     if (existe) {
-      // Lanzamos un 409 Conflict para que el frontend sepa que ya existe
       throw new ConflictException(`El correo ${datos.email} ya tiene una postulación activa.`);
     }
 
@@ -26,17 +26,36 @@ export class PostulacionesService {
   }
 
   async findAll() {
-    // Se mantiene el orden descendente para el Dashboard
     return await this.postulacionModel.find().sort({ createdAt: -1 });
   }
 
-  async remove(id: string) {
-    const eliminado = await this.postulacionModel.findByIdAndDelete(id);
-    
-    if (!eliminado) {
-      throw new NotFoundException(`La postulación con ID ${id} no existe`);
-    }
-    
-    return { mensaje: 'Postulación eliminada correctamente', id };
+async remove(id: string) {
+  const postulacion = await this.postulacionModel.findById(id);
+  
+  if (!postulacion) {
+    throw new NotFoundException(`La postulación con ID ${id} no existe`);
   }
+
+  if (postulacion.cvPath) {
+    // CORRECCIÓN: Forzamos que busque dentro de 'uploads'
+    // Usamos path.join para que sea compatible con Windows
+    const filePath = path.join(process.cwd(), 'uploads', postulacion.cvPath);
+    
+    console.log('Intentando borrar archivo en:', filePath); 
+
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+        console.log('✅ ¡ÉXITO! Archivo PDF eliminado de la carpeta uploads');
+      } else {
+        console.log('❌ ERROR: El archivo no existe en:', filePath);
+      }
+    } catch (error) {
+      console.error('❌ Error de sistema al borrar:', error.message);
+    }
+  }
+
+  await this.postulacionModel.findByIdAndDelete(id);
+  return { mensaje: 'Postulación y PDF eliminados', id };
+}
 }
