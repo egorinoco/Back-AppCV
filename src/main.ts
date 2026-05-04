@@ -20,8 +20,10 @@ async function bootstrap() {
     credentials: true,
   });
 
-  const port = configService.get<number>('PORT') || 3000;
-  await app.listen(port);
-  console.log(`Servidor de Orinoco Fueltech corriendo en: http://localhost:${port}`);
+  const port = process.env.PORT || configService.get<number>('PORT') || 3000;
+
+  await app.listen(port, '0.0.0.0');
+  
+  console.log(`Servidor de Orinoco Fueltech corriendo en el puerto: ${port}`);
 }
 bootstrap();
