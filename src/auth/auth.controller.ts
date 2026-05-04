@@ -11,14 +11,14 @@ export class AuthController {
     // 1. Validamos las credenciales en la base de datos
     const user = await this.authService.validarUsuario(body.username, body.password);
 
-    // 2. Si es válido, generamos el token firmado 🎫
+    // 2. Si es válido, generamos el token firmado 
     const loginResponse = await this.authService.login(user);
 
-    // 3. Enviamos la respuesta completa al frontend 🚀
+    // 3. Enviamos la respuesta completa al frontend 
     return res.status(HttpStatus.OK).json(loginResponse);
   }
 
-  // PASO 1: Solicitar recuperación (Envía el correo) 📧
+  // PASO 1: Solicitar recuperación (Envía el correo) 
   @Public()
   @Post('forgot-password')
   async forgotPassword(@Body('username') username: string, @Res() res) {
@@ -26,7 +26,7 @@ export class AuthController {
     return res.status(HttpStatus.OK).json(response);
   }
 
-  // PASO 2: Restablecer con el token (Cambia la clave) 🔐
+  // PASO 2: Restablecer con el token (Cambia la clave) 
   @Public()
   @Post('reset-password')
   async resetPassword(

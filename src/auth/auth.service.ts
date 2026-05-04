@@ -3,55 +3,53 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { User } from './schemas/user.schema';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import { Resend } from 'resend';
+import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
-  // Inicializamos Resend con tu API Key 🔑
-  private resend = new Resend('re_6TPNQxqT_21EfawRrJW8ofCUheutLqeog');
+  private resend: Resend;
 
   constructor(
     @InjectModel(User.name) private userModel: Model<User>,
-    private jwtService: JwtService
-  ) { }
+    private jwtService: JwtService,
+    private configService: ConfigService
+  ) { 
+    // Extraemos la API Key del entorno
+    const apiKey = this.configService.get<string>('RESEND_API_KEY');
+    this.resend = new Resend(apiKey);
+  }
 
   async onModuleInit() {
     await this.userModel.db.asPromise();
 
-    // 1. REPARACIÓN DE USUARIOS EXISTENTES (MIGRACIÓN) 📧
-    const usuariosSinEmail = await this.userModel.find({ email: { $exists: false } });
-    if (usuariosSinEmail.length > 0) {
-      console.log(`--- 📧 Migrando ${usuariosSinEmail.length} usuarios sin email ---`);
-      for (const user of usuariosSinEmail) {
-        user.email = `${user.username.toLowerCase()}@orinoco.com`;
-        await user.save();
-      }
-      console.log('✅ Migración completada.');
-    }
-
-    // 2. CREACIÓN DEL SUPERADMIN 🛡️
     const adminUser = 'super_admin';
     const exists = await this.userModel.findOne({ username: adminUser });
 
     if (!exists) {
-      console.log(`--- 🛡️ Creando cuenta maestra: ${adminUser} ---`);
+      console.log(`--- Creando cuenta maestra: ${adminUser} ---`);
       const root = new this.userModel({
         username: adminUser,
         email: 'admin@orinoco.com',
-        password: 'oft2026',
+        password: 'oft2026', // Se encriptará automáticamente por el hook pre-save
         role: 'superadmin'
       });
       await root.save();
-      console.log('✅ Superadmin creado con éxito.');
+      console.log('Superadmin creado con éxito.');
     }
   }
 
   async validarUsuario(username: string, pass: string): Promise<any> {
     const user = await this.userModel.findOne({ username });
-    if (user && user.password === pass) {
-      const { password, ...result } = user.toObject();
-      return result;
+    if (user) {
+      // Comparación segura con el hash de la DB
+      const isMatch = await bcrypt.compare(pass, user.password);
+      if (isMatch) {
+        const { password, ...result } = user.toObject();
+        return result;
+      }
     }
     throw new UnauthorizedException('Usuario o contraseña incorrectos');
   }
@@ -64,7 +62,6 @@ export class AuthService implements OnModuleInit {
     };
   }
 
-  // LÓGICA DE RECUPERACIÓN: PASO 1 (Generar Token y enviar mail) 🔑
   async generarTokenRecuperacion(username: string) {
     const token = crypto.randomBytes(20).toString('hex');
     const expiracion = new Date();
@@ -73,14 +70,13 @@ export class AuthService implements OnModuleInit {
     const usuario = await this.userModel.findOneAndUpdate(
       { username },
       { $set: { resetPasswordToken: token, resetPasswordExpires: expiracion } },
-      { returnDocument: 'after' } // Quita el warning de deprecación
+      { returnDocument: 'after' }
     );
 
     if (!usuario) {
       throw new UnauthorizedException('El usuario no existe');
     }
 
-    // Solución al error de TypeScript (Línea 85)
     if (!usuario.email) {
       throw new UnauthorizedException('El usuario no tiene un correo electrónico asociado');
     }
@@ -90,16 +86,7 @@ export class AuthService implements OnModuleInit {
     return { message: 'Correo de recuperación enviado con éxito' };
   }
 
-  // LÓGICA DE RECUPERACIÓN: PASO 2 (Cambio real de contraseña) 🔐
   async restablecerPassword(token: string, nuevaPassword: string) {
-    console.log('--- Intentando restablecer password ---');
-    console.log('Token recibido:', token);
-    console.log('Password recibido:', nuevaPassword);
-
-    if (!nuevaPassword) {
-      throw new UnauthorizedException('La nueva contraseña no fue recibida correctamente');
-    }
-
     const usuario = await this.userModel.findOne({
       resetPasswordToken: token,
       resetPasswordExpires: { $gt: new Date() },
@@ -110,27 +97,28 @@ export class AuthService implements OnModuleInit {
     }
 
     try {
-      // Usamos findByIdAndUpdate para evitar problemas con validadores de Mongoose
-      await this.userModel.findByIdAndUpdate(usuario._id, {
-        $set: { password: nuevaPassword },
-        $unset: { resetPasswordToken: 1, resetPasswordExpires: 1 }
-      });
+      usuario.password = nuevaPassword;
+      usuario.resetPasswordToken = undefined;
+      usuario.resetPasswordExpires = undefined;
 
-      console.log(`✅ Contraseña actualizada exitosamente en DB para: ${usuario.username}`);
+      // Importante: .save() dispara el hook de encriptación en user.schema.ts
+      await usuario.save();
+
       return { message: 'Contraseña actualizada con éxito' };
     } catch (error) {
-      console.error('Error al actualizar en BD:', error);
       throw new Error('Error interno al guardar la contraseña');
     }
   }
 
   private async enviarEmailRecuperacion(email: string, token: string) {
-    const url = `http://localhost:9000/#/recuperarClave?token=${token}`;
+    // Extraemos la URL base del frontend del .env
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL') || 'http://localhost:9000';
+    const url = `${frontendUrl}/#/recuperarClave?token=${token}`;
 
     return await this.resend.emails.send({
       from: 'Orinoco Fueltech <onboarding@resend.dev>',
       to: email,
-      subject: 'Recuperación de Contraseña 🛡️',
+      subject: 'Recuperación de Contraseña',
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: auto; border: 1px solid #eee; padding: 20px;">
           <h1 style="color: #DAA520;">Orinoco Fueltech</h1>

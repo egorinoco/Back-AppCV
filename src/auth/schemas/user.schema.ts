@@ -1,12 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
+import * as bcrypt from 'bcrypt';
 
 @Schema({ timestamps: true })
 export class User extends Document {
   @Prop({ required: true, unique: true })
   username: string;
 
-  @Prop({ unique: true, sparse: true }) // 'sparse' permite que los que no tienen email no choquen entre sí
+  @Prop({ required: true, unique: true, lowercase: true, trim: true })
   email?: string;
 
   @Prop({ required: true })
@@ -15,7 +16,6 @@ export class User extends Document {
   @Prop({ default: 'viewer', enum: ['superadmin', 'admin', 'viewer'] })
   role: string;
 
-  // Campos para la recuperación de cuenta 🛡️
   @Prop()
   resetPasswordToken?: string;
 
@@ -24,3 +24,16 @@ export class User extends Document {
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+UserSchema.pre('save', async function () {
+  const user = this as any;
+
+  if (!user.isModified('password')) return;
+
+  try {
+    const salt = await bcrypt.genSalt(10);
+    user.password = await bcrypt.hash(user.password, salt);
+  } catch (error) {
+    throw error;
+  }
+});

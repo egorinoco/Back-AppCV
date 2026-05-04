@@ -7,10 +7,21 @@ import { UsersModule } from './users/users.module';
 import { PostulacionesModule } from './curriculums/postulaciones.module';
 import { ServeStaticModule } from '@nestjs/serve-static'; 
 import { join } from 'path';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 
 @Module({
   imports: [
-    MongooseModule.forRoot('mongodb://127.0.0.1:27017/tu_base_de_datos'),
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        uri: configService.get<string>('MONGO_URI'),
+      }),
+    }),
+
     AuthModule,
     UsersModule,
     PostulacionesModule,

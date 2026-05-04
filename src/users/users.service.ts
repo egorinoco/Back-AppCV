@@ -9,26 +9,21 @@ import { UpdateUserDto } from './dto/update-user.dto';
 export class UsersService {
   constructor(@InjectModel(User.name) private userModel: Model<User>) { }
 
-  // Crea el usuario incluyendo el email que viene en el DTO 📧
   async create(userData: CreateUserDto): Promise<User> {
-    // Al pasar userData directamente, Mongoose mapeará username, email, password y role
     const newUser = new this.userModel(userData);
     return await newUser.save();
   }
 
-  // Devuelve todos los usuarios
   async findAll(): Promise<User[]> {
     return await this.userModel.find().exec();
   }
 
-  // Busca uno por ID
   async findOne(id: string): Promise<User | null> {
     const user = await this.userModel.findById(id).exec();
     if (!user) throw new NotFoundException('Usuario no encontrado');
     return user;
   }
 
-  // Actualiza y devuelve el usuario nuevo (incluyendo cambios de email si se requieren)
   async update(id: string, updateUserDto: UpdateUserDto): Promise<User | null> {
     const updatedUser = await this.userModel
       .findByIdAndUpdate(id, updateUserDto, { new: true })
@@ -44,16 +39,30 @@ export class UsersService {
 
     if (!userToDelete) throw new NotFoundException('Usuario no encontrado');
 
-    // REGLA DE NEGOCIO: Prevención de borrado accidental de Superadmins
-    if (userToDelete.role === 'superadmin') {
-      throw new ForbiddenException('No se puede eliminar a un Superadmin del sistema');
+    // 1. Obtener IDs de forma segura para comparar
+    const requesterId = requester._id?.toString() || requester.userId?.toString() || requester.id?.toString();
+    const targetId = id.toString();
+
+    // 2. NO PERMITIR BORRARSE A SÍ MISMO
+    if (requesterId === targetId) {
+      throw new ForbiddenException('No puedes eliminar tu propia cuenta');
     }
 
-    // Si el que intenta borrar es ADMIN, solo permitimos si el objetivo es VIEWER
-    if (requester.role === 'admin' && userToDelete.role !== 'viewer') {
-      throw new ForbiddenException('Un Admin solo puede eliminar usuarios de tipo Visor');
+    // 3. REGLA PARA SUPERADMIN
+    if (requester.role === 'superadmin') {
+      // Si eres superadmin y no eres tú mismo, puedes borrar a quien sea
+      return await this.userModel.findByIdAndDelete(id);
     }
 
-    return await this.userModel.findByIdAndDelete(id);
+    // 4.  REGLA PARA ADMIN
+    if (requester.role === 'admin') {
+      if (userToDelete.role !== 'viewer') {
+        throw new ForbiddenException('Un Admin solo puede eliminar usuarios de tipo Visor');
+      }
+      return await this.userModel.findByIdAndDelete(id);
+    }
+
+    // 5. SEGURIDAD POR DEFECTO
+    throw new ForbiddenException('No tienes permisos suficientes para realizar esta acción');
   }
 }
