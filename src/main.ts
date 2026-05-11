@@ -14,7 +14,7 @@ async function bootstrap() {
   }));
 
   const frontendUrl = configService.get<string>('FRONTEND_URL') || 'http://localhost:9000';
-  const formUrl = configService.get<string>('FORM_URL') || 'http://localhost:9000';
+  const formUrl = configService.get<string>('FORM_URL') || 'http://localhost:5500';
   app.enableCors({
     origin: [frontendUrl,formUrl],
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',

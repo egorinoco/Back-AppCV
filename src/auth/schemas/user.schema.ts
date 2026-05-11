@@ -16,6 +16,9 @@ export class User extends Document {
   @Prop({ default: 'viewer', enum: ['superadmin', 'admin', 'viewer'] })
   role: string;
 
+  @Prop({ default: null })
+  photoPath: string;
+
   @Prop()
   resetPasswordToken?: string;
 

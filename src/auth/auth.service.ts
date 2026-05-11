@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { User } from './schemas/user.schema';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { validarPasswordSegura } from '../common/password.validator';
 import * as crypto from 'crypto';
 import { Resend } from 'resend';
 import * as bcrypt from 'bcrypt';
@@ -16,7 +17,7 @@ export class AuthService implements OnModuleInit {
     @InjectModel(User.name) private userModel: Model<User>,
     private jwtService: JwtService,
     private configService: ConfigService
-  ) { 
+  ) {
     // Extraemos la API Key del entorno
     const apiKey = this.configService.get<string>('RESEND_API_KEY');
     this.resend = new Resend(apiKey);
@@ -87,6 +88,12 @@ export class AuthService implements OnModuleInit {
   }
 
   async restablecerPassword(token: string, nuevaPassword: string) {
+    // Validar seguridad antes de buscar el token
+    const errorPassword = validarPasswordSegura(nuevaPassword);
+    if (errorPassword) {
+      throw new UnauthorizedException(errorPassword);
+    }
+
     const usuario = await this.userModel.findOne({
       resetPasswordToken: token,
       resetPasswordExpires: { $gt: new Date() },
@@ -100,10 +107,7 @@ export class AuthService implements OnModuleInit {
       usuario.password = nuevaPassword;
       usuario.resetPasswordToken = undefined;
       usuario.resetPasswordExpires = undefined;
-
-      // Importante: .save() dispara el hook de encriptación en user.schema.ts
       await usuario.save();
-
       return { message: 'Contraseña actualizada con éxito' };
     } catch (error) {
       throw new Error('Error interno al guardar la contraseña');
