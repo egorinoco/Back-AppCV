@@ -1,4 +1,4 @@
-import { IsString, IsEmail, IsIn, MinLength, Matches } from 'class-validator';
+import { IsString, IsEmail, IsIn, MinLength, Matches, IsOptional, IsMongoId } from 'class-validator';
 
 export class CreateUserDto {
   @IsString()
@@ -16,4 +16,8 @@ export class CreateUserDto {
 
   @IsIn(['superadmin', 'admin', 'viewer'])
   readonly role: string;
+
+  @IsOptional()
+  @IsMongoId({ message: 'El departamento debe ser un ID válido' })
+  readonly departamento?: string;
 }

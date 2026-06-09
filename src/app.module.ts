@@ -8,6 +8,9 @@ import { PostulacionesModule } from './curriculums/postulaciones.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { DepartamentosModule } from './departamentos/departamentos.module';
+import { EmpleadosModule } from './empleados/empleados.module';
+import { ActivosModule } from './activos/activos.module';
 
 @Module({
   imports: [
@@ -25,6 +28,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
     AuthModule,
     UsersModule,
     PostulacionesModule,
+    DepartamentosModule,
+    EmpleadosModule,
+    ActivosModule,
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', 'uploads'),
       serveRoot: '/uploads',

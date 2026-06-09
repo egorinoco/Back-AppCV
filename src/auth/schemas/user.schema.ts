@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { Document, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 
 @Schema({ timestamps: true })
@@ -15,6 +15,9 @@ export class User extends Document {
 
   @Prop({ default: 'viewer', enum: ['superadmin', 'admin', 'viewer'] })
   role: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'Departamento', default: null })
+  departamento: Types.ObjectId;
 
   @Prop({ default: null })
   photoPath: string;
